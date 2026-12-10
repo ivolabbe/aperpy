@@ -331,15 +331,20 @@ def run_from_config(dir_config: str | Path, det_nickname: str, kernel: str) -> N
 
     Reads ABCKRON_APPLY ('none', 'rescale' or 'aper'; default 'none') and ABCKRON_MODEL (a calibrated model, or None
     to calibrate the field) from the config and runs the step on the SUPER catalog just written.
+
+    The step runs in its own Python process: ABC-Kron starts its injection workers with 'spawn', which re-imports the
+    calling script, and make_supercatalog.py does its work at import (it has no __main__ guard), so in-process every
+    worker would rerun make_supercatalog.py and the ABC-Kron step again.
     """
+    import subprocess
+    import sys
+
     import config
 
-    if not logging.getLogger().handlers:
-        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     argv = [str(dir_config), det_nickname, kernel, "--apply", getattr(config, "ABCKRON_APPLY", "none")]
     if getattr(config, "ABCKRON_MODEL", None):
         argv += ["--abckron-model", str(config.ABCKRON_MODEL)]
-    main(argv)
+    subprocess.run([sys.executable, str(Path(__file__).resolve()), *argv], check=True)
 
 
 def main(argv: list[str] | None = None) -> None:
