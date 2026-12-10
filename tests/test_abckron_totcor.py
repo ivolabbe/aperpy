@@ -180,8 +180,10 @@ def test_check_integrity_detects_lost_units():
 def test_run_from_config_reads_the_config_options(monkeypatch):
     import types
 
-    seen = {}
-    monkeypatch.setattr(bt, "main", lambda argv: seen.setdefault("argv", argv))
+    import subprocess
+
+    seen = {}   # the step runs as its own process (spawned ABC-Kron workers re-import the calling script)
+    monkeypatch.setattr(subprocess, "run", lambda cmd, check: seen.setdefault("argv", cmd[2:]))
     monkeypatch.setitem(sys.modules, "config", types.SimpleNamespace(ABCKRON_APPLY="rescale", ABCKRON_MODEL="m.json"))
     bt.run_from_config("cfgdir", "LW_f277w-f356w-f444w", "f444w")
     assert seen["argv"] == ["cfgdir", "LW_f277w-f356w-f444w", "f444w", "--apply", "rescale",
