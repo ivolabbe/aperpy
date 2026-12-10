@@ -446,5 +446,12 @@ if __name__ == "__main__":
                         overwrite=OVERWRITE,
                         positive_only=positive_only)
 
+    elif DET_TYPE == 'onecat':
+        # onecat (pip install onecat): SED-matched detection image of the PSF-matched bands, threshold from the negated
+        # data (at most 10% false in the faintest factor of two), SEP once with DETECTION_PARAMS; writes the detection
+        # image, segmentation map, SEP objects, template flags and a detection catalog that source_extract.py reads
+        from onecat.adapters.aperpy import build
+        build(PATH_CONFIG, DET_NICKNAME)
+
     else:
         sys.exit('Other detection choices are deprecated! Edit code at your own risk...')
