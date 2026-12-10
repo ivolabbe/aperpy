@@ -122,6 +122,8 @@ CHI_MEAN_FILTS = [filt for filt in FILTERS if filt.upper() not in FILTERS_WFC]
 
 DETECTION_GROUPS['ACS+WEBB']['filters'] = tuple(CHI_MEAN_FILTS)
 DETECTION_GROUPS['ACS+WEBB']['method'] = 'chi-mean'
+# or 'onecat' (pip install onecat): SED-matched detection over a template bank, threshold from the negated data;
+# onecat runs SEP with DETECTION_PARAMS (its threshold replaces thresh) and source_extract.py reads its segmentation
 DETECTION_GROUPS['ACS+WEBB']['n_regions'] = 3
 
 DETECTION_GROUPS['LW']['filters'] = ('f277w', 'f356w', 'f444w')

@@ -134,6 +134,12 @@ else:
     print(f'Running detection ({why}).')
     # SOURCE DETECTION
     print('SOURCE DETECTION...')
+    if DET_TYPE == 'onecat':
+        # onecat (build_detection.py) already ran SEP once on its pre-smoothed, unit-normal detection image, with these
+        # DETECTION_PARAMS and a threshold from the negated data (header DETTHR): read its segmentation map and SEP's
+        # object table instead of detecting again
+        ONECAT_BASE = PATH_DETSCI[:-len('.fits.gz')] if PATH_DETSCI.endswith('.gz') else PATH_DETSCI[:-len('.fits')]
+        DETECTION_PARAMS['thresh'] = dethead['DETTHR']
     kerneldict = {}
     if 'kerneltype' not in DETECTION_PARAMS.keys():
         kernel_func = Gaussian2DKernel
@@ -153,7 +159,7 @@ else:
 
     kerneldict['factor'] = 1
 
-    kernel = np.array(kernel_func(**kerneldict))
+    kernel = None if DET_TYPE == 'onecat' else np.array(kernel_func(**kerneldict))   # onecat: already smoothed
     sep.set_extract_pixstack(10000000) # big image...
     sep.set_sub_object_limit(10000)
     del DETECTION_PARAMS['kernelfwhm']
@@ -161,14 +167,19 @@ else:
         del DETECTION_PARAMS['kerneltype']
     if 'kernelsize' in DETECTION_PARAMS.keys():
         del DETECTION_PARAMS['kernelsize']
-    objects, segmap = sep.extract(
-                    detsci,
-                    err=deterr,
-                    filter_type='matched',
-                    filter_kernel=kernel,
-                    segmentation_map=True,
-                    **DETECTION_PARAMS
-                    )
+    if DET_TYPE == 'onecat':
+        objects = Table.read(ONECAT_BASE + '_objects.fits')
+        segmap = fits.getdata(ONECAT_BASE + '_segmap.fits')
+        segmap = segmap.astype(segmap.dtype.newbyteorder('='))
+    else:
+        objects, segmap = sep.extract(
+                        detsci,
+                        err=deterr,
+                        filter_type='matched',
+                        filter_kernel=kernel,
+                        segmentation_map=True,
+                        **DETECTION_PARAMS
+                        )
 
     print(f'Detected {len(objects)} objects.')
 
@@ -185,6 +196,10 @@ else:
     catalog['RA'] = [c.ra for c in detcoords]
     catalog['DEC'] = [c.dec for c in detcoords]
     catalog['FLAG_DEBLEND'] = catalog['flag'] & sep.OBJ_MERGED
+    if DET_TYPE == 'onecat':   # det_peak, det_snr, det_template, det_flag, use_det: one row per segment, same order
+        onecat_cat = Table.read(ONECAT_BASE + '_cat.fits')
+        for coln in ('det_peak', 'det_snr', 'det_template', 'det_flag', 'use_det'):
+            catalog[coln] = onecat_cat[coln]
 
     if FLAG_CLEANED and not DETECTION_PARAMS['clean']:
         print('Finding would-be cleaned sources...')
