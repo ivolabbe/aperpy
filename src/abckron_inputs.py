@@ -5,6 +5,8 @@ run with a noise-equal detection and USE_COMBINED_KRON_IMAGE = True writes five 
 
     kron, kron_err           catalogs/<DET>_<TYPE>/<KERNEL>/<DET>_KRON_K<KERNEL>_optavg/_opterr.fits  source_extract
     detect_sci, detect_err   catalogs/<DET>_<TYPE>/<DET>_optavg/_opterr.fits                           build_detection
+                             (method 'onecat': the native noise-equal stack of the detection bands, written next to
+                             onecat's G for ABC-Kron, whose injections need a detection image linear in flux)
     segmap_noise             catalogs/<DET>_<TYPE>/<KERNEL>/<DET>_SEGMAP.fits                          source_extract
 
 (.gz appended when IS_COMPRESSED). The other three are written here into the ABC-Kron work directory:
@@ -81,8 +83,8 @@ def aperpy_products(conf: Any, det_nickname: str, kernel: str, catalog: Path | N
     """
     det = det_nickname.split("_")[0]
     group = conf.DETECTION_GROUPS[det]
-    if group["method"] != "noise-equal":
-        raise NotImplementedError(f"detection {det}: method {group['method']!r}; ABC-Kron needs a noise-equal "
+    if group["method"] not in ("noise-equal", "onecat"):   # onecat: build_detection.py also writes the noise-equal
+        raise NotImplementedError(f"detection {det}: method {group['method']!r}; ABC-Kron needs a noise-equal "   # stack
                                   "(inverse-variance) detection image, so that S/N = optavg / opterr")
     if not conf.USE_COMBINED_KRON_IMAGE:
         raise NotImplementedError("USE_COMBINED_KRON_IMAGE = False: ABC-Kron needs the combined PSF-matched KRON image")
@@ -237,6 +239,7 @@ def write_config(conf: Any, det_nickname: str, kernel: str, p: AperpyProducts, w
     data["inject"]["block_pix"] = int(min(BLOCK_PIX, side // 4))
     data["inject"]["R"]["mag"] = [data["inject"]["R"]["mag"][0], round(depth + DEPTH_MARGIN_MAG, 1)]
     data["pipeline"]["workers"] = int(workers)
+    _merge(data, getattr(conf, "ABCKRON_OVERRIDES", None) or {})   # config ABCKRON_OVERRIDES: e.g. a small calibration
     cfg = config_from_dict(data, base_dir=work_dir)
     path = work_dir / "abckron.toml"
     path.write_text(f"# ABC-Kron config written by aperpy src/abckron_inputs.py for {det_nickname}, kernel {kernel}.\n"
@@ -245,6 +248,15 @@ def write_config(conf: Any, det_nickname: str, kernel: str, p: AperpyProducts, w
     log.info("wrote %s (depth %.2f AB, R injections to %.1f mag, block_pix %d, floors %s)", path, depth,
              depth + DEPTH_MARGIN_MAG, data["inject"]["block_pix"], np.round(floors, 4))
     return path
+
+
+def _merge(data: dict, overrides: dict) -> None:
+    """Update the ABC-Kron config dict section by section (nested dicts merged, other values replaced)."""
+    for k, v in overrides.items():
+        if isinstance(v, dict) and isinstance(data.get(k), dict):
+            _merge(data[k], v)
+        else:
+            data[k] = v
 
 
 def prepare(conf: Any, det_nickname: str, kernel: str, work_dir: Path, catalog: Path | None = None,
