@@ -472,8 +472,12 @@ for i_a, apersize in enumerate(PHOT_APER):
         # maincat.add_column(Column(sig_full, newcoln))
 
 # ADD SFD maps (2011 scales by 0.86, which is default. otherwise use scaling=1.0)
-m = sfdmap.SFDMap(DIR_SFD)
-ebmv = m.ebv(maincat['RA'], maincat['DEC'])
+if DIR_SFD is None:   # no dust maps: EBV unknown, so no Milky Way correction either
+    assert APPLY_MWDUST is None, 'APPLY_MWDUST needs the SFD maps: set DIR_SFD'
+    ebmv = np.full(len(maincat), np.nan)
+else:
+    m = sfdmap.SFDMap(DIR_SFD)
+    ebmv = m.ebv(maincat['RA'], maincat['DEC'])
 maincat.add_column(Column(ebmv, name='EBV'), 1+np.where(np.array(maincat.colnames) == 'DEC')[0][0])
 
 if APPLY_MWDUST == 'MEDIAN':
@@ -668,15 +672,18 @@ if ANBP_USE:
     ulabels, npix = np.unique(labels, return_counts=True)
     ulabels = ulabels[(npix<ANBP_MAX_NPIX) & (npix>ANBP_MIN_NPIX)]
     npix = npix[(npix<ANBP_MAX_NPIX) & (npix>ANBP_MIN_NPIX)] # gets rid of anything too big (e.g. background)
-    coms = np.array(center_of_mass(badmap.T, labels.T, ulabels))
+    coms = np.array(center_of_mass(badmap.T, labels.T, ulabels)).reshape(-1, 2) # (0, 2) when there are no holes
     tab = Table([ulabels, npix], names=['label', 'npix'])
     coords = wcs.all_pix2world(coms, 0) # center_of_mass is 0-indexed, like sep
     tab['ra'] = coords.T[0]
     tab['dec'] = coords.T[1]
     from webb_tools import crossmatch
-    mCATALOG_anbp, mtab_anbp = crossmatch(maincat, tab, [ANBP_XMATCH_RADIUS,])
-    # tab.write('labels_table.fits', format='fits')
-    SEL_ANBP = np.isin(maincat['ID'], mCATALOG_anbp['ID'])
+    if len(tab):
+        mCATALOG_anbp, mtab_anbp = crossmatch(maincat, tab, [ANBP_XMATCH_RADIUS,])
+        # tab.write('labels_table.fits', format='fits')
+        SEL_ANBP = np.isin(maincat['ID'], mCATALOG_anbp['ID'])
+    else:  # no holes in the detection image: nothing to flag (crossmatch needs a non-empty table)
+        SEL_ANBP = np.zeros(len(maincat), dtype=bool)
     maincat.add_column(Column(SEL_ANBP.astype(int), name='artifacts_near_badpixels_flag'))
     maincat['combined_artifact_flag'][SEL_ANBP] = 1
     print(f'Flagged {np.sum(SEL_ANBP)} objects as being artifacts near saturated pixels (stars) or edges')
@@ -1142,6 +1149,9 @@ for apersize in PHOT_APER:
         if NBANDS2_USE:
             cols[f'n_bands{NBANDS2_NAME_str}{str_aper}'] = f'n_bands{NBANDS2_NAME_str}'
         cols['FLAG_DEBLEND'] = 'flag_deblend'
+        for coln in ('det_peak', 'det_snr', 'det_template', 'det_flag', 'use_det'):  # onecat detection (source_extract.py)
+            if coln in maincat.colnames:
+                cols[coln] = coln
         cols[f'{KRON_MATCH_BAND}_FLAG_KRON_APER{str_aper}'] = 'flag_kron'
         cols[f'{KRON_MATCH_BAND}_USE_CIRCLE_APER{str_aper}'] = 'use_circle' # where kron radius is not used.
 
