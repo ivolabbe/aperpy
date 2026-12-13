@@ -451,7 +451,15 @@ if __name__ == "__main__":
         # data (at most 10% false in the faintest factor of two), SEP once with DETECTION_PARAMS; writes the detection
         # image, segmentation map, SEP objects, template flags and a detection catalog that source_extract.py reads
         from onecat.adapters.aperpy import build
-        build(PATH_CONFIG, DET_NICKNAME)
+        onecat_base = os.path.join(outpath, f'{DET_NICKNAME}_{DET_TYPE}')
+        onecat_files = [onecat_base + ('.fits.gz' if IS_COMPRESSED else '.fits')] + \
+                       [onecat_base + ext for ext in ('_segmap.fits', '_objects.fits', '_cat.fits')]
+        if not OVERWRITE and all(os.path.exists(path) for path in onecat_files):
+            # a rebuilt image has a new modification time, so source_extract.py would repeat detection and photometry
+            print('onecat detection image already exists, I will not remake.\n'
+                  'Check OVERWRITE param in config if this is not the desired effect.')
+        else:
+            build(PATH_CONFIG, DET_NICKNAME)
         # and the native noise-equal stack of the same bands, for ABC-Kron (abckron_inputs.py): its injections need a
         # detection image that is linear in flux, which onecat's G (a maximum over templates) is not
         noise_equalized(bands, os.path.join(outpath, f'{DET_NICKNAME}'), science_fnames=science_fnames,
