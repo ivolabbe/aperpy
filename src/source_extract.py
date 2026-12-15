@@ -161,14 +161,18 @@ else:
         del DETECTION_PARAMS['kerneltype']
     if 'kernelsize' in DETECTION_PARAMS.keys():
         del DETECTION_PARAMS['kernelsize']
-    objects, segmap = sep.extract(
-                    detsci,
-                    err=deterr,
-                    filter_type='matched',
-                    filter_kernel=kernel,
-                    segmentation_map=True,
-                    **DETECTION_PARAMS
-                    )
+    if DET_TYPE == 'onecat':   # onecat detected already (onecat_detection.py): its objects, segmentation map and
+        import onecat_detection  # threshold on its smoothed image (no filter kernel), also for FLAG_CLEANED below
+        objects, segmap, kernel, DETECTION_PARAMS['thresh'] = onecat_detection.read(PATH_DETSCI, dethead)
+    else:
+        objects, segmap = sep.extract(
+                        detsci,
+                        err=deterr,
+                        filter_type='matched',
+                        filter_kernel=kernel,
+                        segmentation_map=True,
+                        **DETECTION_PARAMS
+                        )
 
     print(f'Detected {len(objects)} objects.')
 
@@ -185,6 +189,9 @@ else:
     catalog['RA'] = [c.ra for c in detcoords]
     catalog['DEC'] = [c.dec for c in detcoords]
     catalog['FLAG_DEBLEND'] = catalog['flag'] & sep.OBJ_MERGED
+    if DET_TYPE == 'onecat':   # onecat's detection columns (onecat_detection.py)
+        import onecat_detection
+        onecat_detection.add_columns(catalog, PATH_DETSCI)
 
     if FLAG_CLEANED and not DETECTION_PARAMS['clean']:
         print('Finding would-be cleaned sources...')

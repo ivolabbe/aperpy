@@ -122,6 +122,10 @@ CHI_MEAN_FILTS = [filt for filt in FILTERS if filt.upper() not in FILTERS_WFC]
 
 DETECTION_GROUPS['ACS+WEBB']['filters'] = tuple(CHI_MEAN_FILTS)
 DETECTION_GROUPS['ACS+WEBB']['method'] = 'chi-mean'
+# or 'onecat' (pip install onecat; src/onecat_detection.py): onecat builds the detection image from the native bands,
+# sets the threshold from the negated data and runs SEP once with DETECTION_PARAMS (its threshold replaces thresh);
+# source_extract.py measures on onecat's segmentation. Optional onecat keys: 'onecat_bank' ('sed' or 'jwst_flat')
+# and 'onecat_kron_image' (True: onecat also writes the Kron image of KRON_COMBINED_BANDS)
 DETECTION_GROUPS['ACS+WEBB']['n_regions'] = 3
 DETECTION_GROUPS['ACS+WEBB']['positive_only'] = True
 

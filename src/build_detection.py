@@ -446,5 +446,9 @@ if __name__ == "__main__":
                         overwrite=OVERWRITE,
                         positive_only=positive_only)
 
+    elif DET_TYPE == 'onecat':   # onecat detects (onecat_detection.py; needs onecat installed)
+        import onecat_detection
+        onecat_detection.build(PATH_CONFIG, DET_NICKNAME, outpath, OVERWRITE, IS_COMPRESSED)
+
     else:
         sys.exit('Other detection choices are deprecated! Edit code at your own risk...')
