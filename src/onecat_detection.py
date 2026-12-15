@@ -1,8 +1,9 @@
-"""Detection method 'onecat' (DETECTION_GROUPS[...]['method'] = 'onecat'): onecat (https://github.com/ivolabbe/onecat)
-detects, aperpy measures.
+"""Detection method 'onecat' (DETECTION_GROUPS[...]['method'] = 'onecat'): onecat detects, aperpy measures. onecat:
+https://github.com/ivolabbe/onecat (pip install git+https://github.com/ivolabbe/onecat.git).
 
-onecat builds its detection image G from the native bands (noise per overlap region, threshold on G from the
-negated data at p_astro 0.8) and runs SEP once on G with this config's DETECTION_PARAMS deblending (minarea,
+onecat builds its detection image G from the native bands with per-band matched filters (Lang & Hogg 2026, AJ 171,
+231), each band's noise and background measured and equalized per exposure overlap region, sets the threshold on G
+from the negated data at p_astro 0.8, and runs SEP once on G with this config's DETECTION_PARAMS deblending (minarea,
 deblend_nthresh, deblend_cont, clean); its threshold replaces DETECTION_PARAMS['thresh']. It writes, in
 DIR_CATALOGS/<DET_NICKNAME>_onecat/:
 
