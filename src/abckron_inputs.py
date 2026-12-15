@@ -5,9 +5,13 @@ run with a noise-equal detection and USE_COMBINED_KRON_IMAGE = True writes five 
 
     kron, kron_err           catalogs/<DET>_<TYPE>/<KERNEL>/<DET>_KRON_K<KERNEL>_optavg/_opterr.fits  source_extract
     detect_sci, detect_err   catalogs/<DET>_<TYPE>/<DET>_optavg/_opterr.fits                           build_detection
-                             (method 'onecat': the native noise-equal stack of the detection bands, written next to
-                             onecat's G for ABC-Kron, whose injections need a detection image linear in flux)
     segmap_noise             catalogs/<DET>_<TYPE>/<KERNEL>/<DET>_SEGMAP.fits                          source_extract
+
+Method 'onecat': the detection image is onecat's G (catalogs/<DET>_onecat/<DET>_onecat.fits, with its meta), and
+ABC-Kron detects every injection as the catalog was (`[detection] image = "onecat"`): it renders the source in each
+native detection band with that band's PSF and rebuilds G in the injection's stamp with the catalog's noise model.
+The bands, their PSFs and overlap region maps and the PSF-matched KRON-image bands are linked into
+<work dir>/inputs/bands/ (`[multiband]`); keep IS_COMPRESSED = False, so that the injection workers memory-map them.
 
 (.gz appended when IS_COMPRESSED). The other three are written here into the ABC-Kron work directory:
 
@@ -83,9 +87,9 @@ def aperpy_products(conf: Any, det_nickname: str, kernel: str, catalog: Path | N
     """
     det = det_nickname.split("_")[0]
     group = conf.DETECTION_GROUPS[det]
-    if group["method"] not in ("noise-equal", "onecat"):   # onecat: build_detection.py also writes the noise-equal
-        raise NotImplementedError(f"detection {det}: method {group['method']!r}; ABC-Kron needs a noise-equal "   # stack
-                                  "(inverse-variance) detection image, so that S/N = optavg / opterr")
+    if group["method"] not in ("noise-equal", "onecat"):
+        raise NotImplementedError(f"detection {det}: method {group['method']!r}; ABC-Kron needs a noise-equal "
+                                  "(inverse-variance) detection image, so that S/N = optavg / opterr, or onecat's G")
     if not conf.USE_COMBINED_KRON_IMAGE:
         raise NotImplementedError("USE_COMBINED_KRON_IMAGE = False: ABC-Kron needs the combined PSF-matched KRON image")
     gz = ".gz" if conf.IS_COMPRESSED else ""
@@ -100,11 +104,12 @@ def aperpy_products(conf: Any, det_nickname: str, kernel: str, catalog: Path | N
         # the weight-file rule of build_detection.py
         weights[b] = Path(conf.DETECTION_IMAGES[b].replace(conf.WHT_REPLACE[0], conf.WHT_REPLACE[1])
                           .replace(conf.DIRWHT_REPLACE[0], conf.DIRWHT_REPLACE[1]))
+    onecat = group["method"] == "onecat"
     p = AperpyProducts(
         kron=cat_dir / f"{det_nickname}_KRON_K{kernel}_optavg.fits{gz}",
         kron_err=cat_dir / f"{det_nickname}_KRON_K{kernel}_opterr.fits{gz}",
-        detect_sci=det_dir / f"{det_nickname}_optavg.fits{gz}",
-        detect_err=det_dir / f"{det_nickname}_opterr.fits{gz}",
+        detect_sci=det_dir / (f"{det_nickname}_onecat.fits{gz}" if onecat else f"{det_nickname}_optavg.fits{gz}"),
+        detect_err=det_dir / (f"{det_nickname}_onecat_meta.json" if onecat else f"{det_nickname}_opterr.fits{gz}"),
         segmap=cat_dir / f"{det_nickname}_SEGMAP.fits{gz}",
         catalog=(Path(catalog) if catalog
                  else cat_dir / f"{conf.PROJECT}_{conf.VERSION}_{det}_K{kernel}_SUPER_CATALOG.fits"),
@@ -230,12 +235,25 @@ def write_config(conf: Any, det_nickname: str, kernel: str, p: AperpyProducts, w
                       "detect_sci": str(p.detect_sci), "detect_err": str(p.detect_err), "valid": WRITTEN["valid"],
                       "psf_matched": WRITTEN["psf_matched"], "psf_native": WRITTEN["psf_native"],
                       "segmap_noise": str(p.segmap)}
+    onecat = conf.DETECTION_GROUPS[det]["method"] == "onecat"
+    if onecat:
+        meta = json.loads(p.detect_err.read_text())                 # onecat's meta: threshold on G, bands
+        del data["images"]["detect_err"]
+        bdir = work_dir / "inputs" / "bands"
+        data["multiband"] = {"dir": str(bdir), "bands": list(p.detect_bands), "sci": "{band}_sci.fits",
+                             "wht": "{band}_wht.fits", "psf": "{band}_psf.fits",
+                             "regions": "{band}_regions.npy" if (bdir / f"{p.detect_bands[0]}_regions.npy").exists()
+                             else "", "kron_bands": list(conf.KRON_COMBINED_BANDS[det]),
+                             "kron_sci": "{band}_matched_sci.fits", "kron_wht": "{band}_matched_wht.fits",
+                             "unit_njy": float(10 ** (-0.4 * (conf.TARGET_ZP - NJY_ZEROPOINT_AB))), "sed": "population"}
     data["catalog"].update(path=str(p.catalog), xy_offset="wcs", flux_unit_njy=float(unit))
     data["photometry"].update(ee_floors=[round(float(f), 6) for f in floors], kron_param=float(conf.PHOT_KRONPARAM),
                               kron_fact=float(conf.PHOT_AUTOPARAMS[0]), kron_min=float(conf.PHOT_AUTOPARAMS[1]))
     data["detection"].update(thresh=float(dp["thresh"]), minarea=int(dp["minarea"]),
                              filter_fwhm_pix=float(dp["kernelfwhm"]), deblend_nthresh=int(dp["deblend_nthresh"]),
                              deblend_cont=float(dp["deblend_cont"]), clean=bool(dp.get("clean", False)))
+    if onecat:                                                      # SEP on G without a filter, at onecat's threshold
+        data["detection"].update(image="onecat", thresh=float(meta["thresh_sigma"]))
     data["inject"]["block_pix"] = int(min(BLOCK_PIX, side // 4))
     data["inject"]["R"]["mag"] = [data["inject"]["R"]["mag"][0], round(depth + DEPTH_MARGIN_MAG, 1)]
     data["pipeline"]["workers"] = int(workers)
@@ -265,8 +283,51 @@ def prepare(conf: Any, det_nickname: str, kernel: str, work_dir: Path, catalog: 
     p = aperpy_products(conf, det_nickname, kernel, catalog)
     (work_dir / "inputs").mkdir(parents=True, exist_ok=True)
     write_valid_and_native_psf(p, work_dir / "inputs")
+    if conf.DETECTION_GROUPS[det_nickname.split("_")[0]]["method"] == "onecat":
+        link_onecat_bands(conf, det_nickname, kernel, p, work_dir / "inputs" / "bands")
     write_psf([p.psf_match], [1.0], work_dir / "inputs" / WRITTEN["psf_matched"])
     return write_config(conf, det_nickname, kernel, p, work_dir, workers)
+
+
+def link_onecat_bands(conf: Any, det_nickname: str, kernel: str, p: AperpyProducts, out: Path) -> None:
+    """Link what ABC-Kron's onecat detection reads into `out` (`[multiband]`): per detection band its native science
+    and weight images, its PSF and its overlap region map (onecat's, <DET>_onecat/regions/, if written), and per
+    KRON-image band its PSF-matched science and weight images.
+
+    Raises:
+        FileNotFoundError: a file is missing.
+    """
+    out.mkdir(parents=True, exist_ok=True)
+    det_dir = p.detect_sci.parent
+    links = {}
+    for b in p.detect_bands:
+        links[f"{b}_sci.fits"] = Path(conf.DETECTION_IMAGES[b])
+        links[f"{b}_wht.fits"] = p.weights[b]
+        links[f"{b}_psf.fits"] = p.psfs[b]
+        regions = sorted(det_dir.glob(f"regions/{b}_regions_*.npy"))
+        if regions:
+            links[f"{b}_regions.npy"] = regions[-1]
+    skyext = getattr(conf, "SKYEXT", "")
+    for b in conf.KRON_COMBINED_BANDS[det_nickname.split("_")[0]]:
+        sci = Path(conf.DETECTION_IMAGES[b])
+        msci = Path(str(sci).replace(f"{skyext}.fits", f"{skyext}_{kernel}-matched.fits"))
+        mwht = Path(str(sci).replace(f"_sci{skyext}.fits", f"_wht_{kernel}-matched.fits"))
+        if skyext == "":
+            msci, mwht = (Path(str(f).replace(conf.DIR_IMAGES, conf.DIR_OUTPUT)) for f in (msci, mwht))
+        links[f"{b}_matched_sci.fits"], links[f"{b}_matched_wht.fits"] = msci, mwht
+    missing = [str(f) for f in links.values() if not f.exists()]
+    if missing:
+        raise FileNotFoundError("ABC-Kron's onecat detection: missing\n  " + "\n  ".join(missing))
+    compressed = [str(f) for f in links.values() if str(f).endswith(".gz")]
+    if compressed:
+        log.warning("compressed band images are read whole by every injection worker: %s", compressed[:3])
+    for name, f in links.items():
+        link = out / name
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        link.symlink_to(f.resolve())
+    log.info("linked %d band files into %s (%d detection bands, %d KRON-image bands)", len(links), out,
+             len(p.detect_bands), len(conf.KRON_COMBINED_BANDS[det_nickname.split("_")[0]]))
 
 
 def calibrated_model(cfg_path: Path, runs_root: Path, command: str, local: Path | None = None) -> Path:

@@ -344,6 +344,7 @@ def run_from_config(dir_config: str | Path, det_nickname: str, kernel: str) -> N
     argv = [str(dir_config), det_nickname, kernel, "--apply", getattr(config, "ABCKRON_APPLY", "none")]
     if getattr(config, "ABCKRON_MODEL", None):
         argv += ["--abckron-model", str(config.ABCKRON_MODEL)]
+    argv += ["--workers", str(getattr(config, "ABCKRON_WORKERS", 8))]
     subprocess.run([sys.executable, str(Path(__file__).resolve()), *argv], check=True)
 
 

@@ -150,6 +150,7 @@ USE_ABCKRON = False      # after make_supercatalog.py, write <SUPER catalog>_ABC
 ABCKRON_APPLY = 'none'   # 'none': only add tot_cor_abc; 'rescale': f_X, e_X <- f_X, e_X / tot_cor * tot_cor_abc
 ABCKRON_MODEL = None     # calibrated ABC-Kron model (JSON); None: calibrate the field first (cached)
 ABCKRON_OVERRIDES = {}   # ABC-Kron config keys to change, by section, e.g. {'pipeline': {'n_inject_R': 24000}}
+ABCKRON_WORKERS = 8      # injection processes of the calibration
 
 DETECTION_NICKNAMES = []
 for nickname in DETECTION_GROUPS:

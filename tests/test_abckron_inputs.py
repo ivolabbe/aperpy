@@ -186,3 +186,40 @@ def test_calibrated_model_reuses_a_finished_run(tmp_path, monkeypatch):
 
     monkeypatch.setattr(abckron.pipeline, "run_all", no_run)
     assert ai.calibrated_model(cfg_path, tmp_path / "runs", "test") == model
+
+
+def make_onecat_run(root: Path) -> SimpleNamespace:
+    """make_run with method 'onecat': onecat's G and its meta (threshold on G), its region maps and the PSF-matched
+    KRON-image bands in output/."""
+    conf = make_run(root, "onecat")
+    det_dir = Path(conf.DIR_CATALOGS) / f"{DET}_onecat"
+    fits.writeto(det_dir / f"{DET}_onecat.fits", np.zeros((N, N), np.float32), header())
+    (det_dir / f"{DET}_onecat_meta.json").write_text(json.dumps({"thresh_sigma": 4.37, "bands": list(BANDS)}))
+    (det_dir / "regions").mkdir()
+    out = Path(conf.DIR_OUTPUT)
+    out.mkdir()
+    for b in BANDS:
+        np.save(det_dir / "regions" / f"{b}_regions_{N}x{N}.npy", np.zeros((N, N), np.int32))
+        for kind in ("sci", "wht"):
+            fits.writeto(out / f"mock-{b}_{kind}_{KERN}-matched.fits", np.ones((N, N), np.float32), header())
+    conf.SKYEXT = ""
+    return conf
+
+
+def test_onecat_detection_feeds_abckron_g_and_the_bands(tmp_path):
+    from abckron.config import load_config
+
+    conf = make_onecat_run(tmp_path)
+    p = ai.aperpy_products(conf, DET, KERN)
+    assert p.detect_sci.name == f"{DET}_onecat.fits"
+    cfg = load_config(ai.prepare(conf, DET, KERN, tmp_path / "abckron", workers=2))
+    assert cfg.detection.image == "onecat" and cfg.detection.thresh == pytest.approx(4.37)
+    m = cfg.multiband
+    assert m.bands == BANDS and m.kron_bands == BANDS and m.regions == "{band}_regions.npy"
+    assert m.unit_njy == pytest.approx(10.0)
+    bdir = cfg.path(m.dir)
+    for b in BANDS:
+        assert (bdir / m.sci.format(band=b)).resolve() == Path(conf.DETECTION_IMAGES[b]).resolve()
+        assert (bdir / m.kron_sci.format(band=b)).resolve().name == f"mock-{b}_sci_{KERN}-matched.fits"
+        assert (bdir / m.regions.format(band=b)).is_file() and (bdir / m.psf.format(band=b)).is_file()
+    assert cfg.image_path("detect_sci") == p.detect_sci

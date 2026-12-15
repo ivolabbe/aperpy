@@ -447,9 +447,10 @@ if __name__ == "__main__":
                         positive_only=positive_only)
 
     elif DET_TYPE == 'onecat':
-        # onecat (pip install onecat): SED-matched detection image of the PSF-matched bands, threshold from the negated
-        # data (at most 10% false in the faintest factor of two), SEP once with DETECTION_PARAMS; writes the detection
-        # image, segmentation map, SEP objects, template flags and a detection catalog that source_extract.py reads
+        # onecat (pip install onecat): SED-matched detection image G of the native bands (exact filter, noise per
+        # overlap region at the detection kernel's scale), threshold from the negated data (p_astro), SEP once with
+        # DETECTION_PARAMS; writes G with its meta, segmentation map, SEP objects, template flags, a detection catalog
+        # and the noise QA that source_extract.py and ABC-Kron (abckron_inputs.py, [detection] image = "onecat") read
         from onecat.adapters.aperpy import build
         onecat_base = os.path.join(outpath, f'{DET_NICKNAME}_{DET_TYPE}')
         onecat_files = [onecat_base + ('.fits.gz' if IS_COMPRESSED else '.fits')] + \
@@ -460,10 +461,6 @@ if __name__ == "__main__":
                   'Check OVERWRITE param in config if this is not the desired effect.')
         else:
             build(PATH_CONFIG, DET_NICKNAME)
-        # and the native noise-equal stack of the same bands, for ABC-Kron (abckron_inputs.py): its injections need a
-        # detection image that is linear in flux, which onecat's G (a maximum over templates) is not
-        noise_equalized(bands, os.path.join(outpath, f'{DET_NICKNAME}'), science_fnames=science_fnames,
-                        weight_fnames=weight_fnames, is_compressed=IS_COMPRESSED, overwrite=OVERWRITE)
 
     else:
         sys.exit('Other detection choices are deprecated! Edit code at your own risk...')
