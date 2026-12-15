@@ -446,21 +446,9 @@ if __name__ == "__main__":
                         overwrite=OVERWRITE,
                         positive_only=positive_only)
 
-    elif DET_TYPE == 'onecat':
-        # onecat (pip install onecat): SED-matched detection image G of the native bands (exact filter, noise per
-        # overlap region at the detection kernel's scale), threshold from the negated data (p_astro), SEP once with
-        # DETECTION_PARAMS; writes G with its meta, segmentation map, SEP objects, template flags, a detection catalog
-        # and the noise QA that source_extract.py and ABC-Kron (abckron_inputs.py, [detection] image = "onecat") read
-        from onecat.adapters.aperpy import build
-        onecat_base = os.path.join(outpath, f'{DET_NICKNAME}_{DET_TYPE}')
-        onecat_files = [onecat_base + ('.fits.gz' if IS_COMPRESSED else '.fits')] + \
-                       [onecat_base + ext for ext in ('_segmap.fits', '_objects.fits', '_cat.fits')]
-        if not OVERWRITE and all(os.path.exists(path) for path in onecat_files):
-            # a rebuilt image has a new modification time, so source_extract.py would repeat detection and photometry
-            print('onecat detection image already exists, I will not remake.\n'
-                  'Check OVERWRITE param in config if this is not the desired effect.')
-        else:
-            build(PATH_CONFIG, DET_NICKNAME)
+    elif DET_TYPE == 'onecat':   # onecat detects (onecat_detection.py; needs onecat installed)
+        import onecat_detection
+        onecat_detection.build(PATH_CONFIG, DET_NICKNAME, outpath, OVERWRITE, IS_COMPRESSED)
 
     else:
         sys.exit('Other detection choices are deprecated! Edit code at your own risk...')

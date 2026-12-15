@@ -1117,9 +1117,9 @@ for apersize in PHOT_APER:
         if NBANDS2_USE:
             cols[f'n_bands{NBANDS2_NAME_str}{str_aper}'] = f'n_bands{NBANDS2_NAME_str}'
         cols['FLAG_DEBLEND'] = 'flag_deblend'
-        for coln in ('det_peak', 'det_snr', 'det_template', 'det_flag', 'use_det'):  # onecat detection (source_extract.py)
-            if coln in maincat.colnames:
-                cols[coln] = coln
+        if DET_TYPE == 'onecat':   # onecat's detection columns (onecat_detection.py)
+            from onecat_detection import COLUMNS as ONECAT_COLUMNS
+            cols.update({coln: coln for coln in ONECAT_COLUMNS})
         cols[f'{KRON_MATCH_BAND}_FLAG_KRON_APER{str_aper}'] = 'flag_kron'
         cols[f'{KRON_MATCH_BAND}_USE_CIRCLE_APER{str_aper}'] = 'use_circle' # where kron radius is not used.
 
