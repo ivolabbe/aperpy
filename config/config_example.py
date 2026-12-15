@@ -125,8 +125,9 @@ DETECTION_GROUPS['ACS+WEBB']['method'] = 'chi-mean'
 # or 'onecat' (src/onecat_detection.py; pip install git+https://github.com/ivolabbe/onecat.git): onecat builds the
 # detection image from the native bands (matched filters, noise and background per exposure overlap region), sets
 # the threshold from the negated data and runs SEP once with DETECTION_PARAMS (its threshold replaces thresh);
-# source_extract.py measures on onecat's segmentation. Optional onecat keys: 'onecat_bank' ('sed' or 'jwst_flat')
-# and 'onecat_kron_image' (True: onecat also writes the Kron image of KRON_COMBINED_BANDS)
+# source_extract.py measures on onecat's segmentation. Optional onecat keys: 'onecat_bank' ('sed' or 'jwst_flat'),
+# 'onecat_p_astro' (the purity of the faintest detections, default 0.8) and 'onecat_kron_image' (True: onecat also
+# writes the Kron image of KRON_COMBINED_BANDS)
 DETECTION_GROUPS['ACS+WEBB']['n_regions'] = 3
 DETECTION_GROUPS['ACS+WEBB']['positive_only'] = True
 
