@@ -1,5 +1,5 @@
 """Detection method 'onecat' (DETECTION_GROUPS[...]['method'] = 'onecat'): onecat detects, aperpy measures. onecat:
-https://github.com/ivolabbe/onecat (pip install git+https://github.com/ivolabbe/onecat.git).
+https://github.com/ivolabbe/onecat (pip install git+https://github.com/ivolabbe/onecat.git@v0.1.1).
 
 onecat builds its detection image G from the native bands with per-band matched filters (Lang & Hogg 2026, AJ 171,
 231), each band's noise and background measured and equalized per exposure overlap region, sets the threshold on G
@@ -8,7 +8,9 @@ deblend_nthresh, deblend_cont, clean); its threshold replaces DETECTION_PARAMS['
 DIR_CATALOGS/<DET_NICKNAME>_onecat/:
 
     <DET_NICKNAME>_onecat.fits[.gz]   G (header DETTHR: the threshold on G), with _meta.json
-    _segmap.fits, _objects.fits        SEP's segmentation map and object table
+    _segmap.fits, _objects.fits        the segmentation map (SEP's segments, grown ring by ring while each ring of G is
+                                       significant: the neighbor masks) and SEP's object table of the detection
+                                       segments (the Kron ellipses)
     _cat.fits                          one row per segment: det_peak, det_snr, det_template, det_flag, use_det
 
 build_detection.py calls `build`; source_extract.py calls `read` in place of its own sep.extract and `add_columns`;
